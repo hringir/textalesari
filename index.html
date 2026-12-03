@@ -71,6 +71,7 @@ summary{font-weight:600;cursor:pointer;min-height:28px}
   <div class="say" aria-live="polite">
     <p class="is" id="isTxt">…</p>
     <p class="en" id="enTxt">Hér birtist enski textinn og þýðingin.</p>
+    <p class="hint" id="dbg"></p>
   </div>
 
   <div id="warn" class="warn" hidden></div>
@@ -120,19 +121,33 @@ function loadVoices(){voices=(speechSynthesis.getVoices()||[]);const is=voices.f
 if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
 $('voice').onchange=()=>store.set('tl_voice',$('voice').value);
 
-function speak(text){return new Promise(res=>{
-  const v=$('voice').value,rate=+$('rate').value;
-  if(v.startsWith('v')&&voices[+v.slice(1)]){
-    const u=new SpeechSynthesisUtterance(text);u.voice=voices[+v.slice(1)];u.lang=u.voice.lang;u.rate=rate;
-    u.onend=u.onerror=()=>res();speechSynthesis.cancel();speechSynthesis.speak(u);
-  }else{
-    const parts=text.match(/.{1,180}(\s|$)/g)||[text];let i=0;
-    const a=new Audio();a.playbackRate=rate;
-    const next=()=>{if(i>=parts.length)return res();
-      a.src='https://translate.google.com/translate_tts?ie=UTF-8&tl=is&client=tw-ob&q='+encodeURIComponent(parts[i++].trim());
-      a.playbackRate=rate;a.play().catch(()=>res())};
-    a.onended=next;a.onerror=()=>res();next();
-  }})}
+// Eitt hljóðspilari sem er "opnaður" við fyrsta smell, annars lokar Chrome á Android fyrir hljóðið
+const AU=new Audio();AU.preload='auto';
+const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+function unlock(){try{AU.src=SILENT;AU.play().catch(()=>{})}catch(e){}
+  try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}}
+function dbg(t){$('dbg').textContent=t}
+function sysSpeak(text,rate,voice){return new Promise(res=>{
+  if(!('speechSynthesis' in window))return res(false);
+  const u=new SpeechSynthesisUtterance(text);u.lang=voice?voice.lang:'is-IS';if(voice)u.voice=voice;u.rate=rate;
+  let started=false;u.onstart=()=>started=true;
+  u.onend=()=>res(true);u.onerror=()=>res(started);
+  speechSynthesis.cancel();speechSynthesis.speak(u);
+  setTimeout(()=>{if(!started){speechSynthesis.cancel();res(false)}},4000);})}
+function gSpeak(text,rate){return new Promise(res=>{
+  const parts=text.match(/.{1,180}(\s|$)/g)||[text];let i=0,ok=false;
+  const next=()=>{if(i>=parts.length)return res(ok);
+    AU.src='https://translate.google.com/translate_tts?ie=UTF-8&tl=is&client=tw-ob&q='+encodeURIComponent(parts[i++].trim());
+    AU.playbackRate=rate;AU.play().then(()=>ok=true).catch(e=>{dbg('Hljóð stöðvað: '+e.name);res(ok)})};
+  AU.onended=next;AU.onerror=()=>{dbg('Google-röddin svaraði ekki');res(ok)};next();})}
+async function speak(text){
+  const v=$('voice').value,rate=+$('rate').value,voice=v.startsWith('v')?voices[+v.slice(1)]:null;
+  dbg('Les upp…');
+  if(voice&&await sysSpeak(text,rate,voice))return dbg('Lesið með rödd símans');
+  if(await gSpeak(text,rate))return dbg('Lesið með Google-rödd');
+  if(await sysSpeak(text,rate,null))return dbg('Lesið með sjálfgefinni rödd símans');
+  warn('Engin rödd virkaði. Athugaðu að hljóðið í símanum sé ekki á hljóðlausu og að Google talgervill sé uppsettur.');
+}
 
 // ---------- Translation ----------
 async function translate(en){
@@ -157,7 +172,7 @@ async function pump(){
     if(S.queue.length>2)S.queue.splice(0,S.queue.length-1); // dettum ekki á eftir
     const en=S.queue.shift();
     try{
-      const is=await translate(en);
+      dbg('Þýði: '+en);const is=await translate(en);
       $('enTxt').textContent=en;$('isTxt').textContent=is;addLog(en,is);warn('');
       S.speaking=true;if(S.rec)try{S.rec.abort()}catch(e){}
       await speak(is);
@@ -220,10 +235,11 @@ async function tick(){
   if(S.running)S.timer=setTimeout(tick,450);
 }
 function handleSeen(t){
+  dbg(t?'Sé: '+t:'Sé engan texta í rammanum');
   if(!t){S.lastSeen='';return}
-  const stable=sim(t,S.lastSeen)>0.85;S.lastSeen=t;
+  const stable=sim(t,S.lastSeen)>0.75;S.lastSeen=t;
   if(!stable)return;                       // bíðum þar til sami texti sést tvisvar
-  if(sim(t,S.lastSaid)>0.7)return;         // þegar lesið
+  if(sim(t,S.lastSaid)>0.75)return;         // þegar lesið
   S.lastSaid=t;S.queue.push(t);pump();
 }
 
@@ -242,7 +258,7 @@ function startRec(){
 // ---------- Start / stop ----------
 async function start(){
   S.running=true;$('go').textContent='Stöðva';$('go').classList.add('stop');warn('');
-  speechSynthesis&&speechSynthesis.speak(new SpeechSynthesisUtterance('')); // opnar hljóð í vafranum
+  unlock();
   try{S.wake=await navigator.wakeLock?.request('screen')}catch(e){}
   try{ if(S.mode==='cam')await startCam(); else startRec(); }
   catch(e){warn(e.name==='NotAllowedError'?'Leyfa þarf myndavélina í vafranum.':'Gat ekki ræst: '+e.message);stop()}
@@ -255,7 +271,7 @@ function stop(){
   try{S.wake&&S.wake.release()}catch(e){}S.wake=null;status('Stöðvað',false);
 }
 $('go').onclick=()=>S.running?stop():start();
-$('tstGo').onclick=()=>{const t=$('tst').value.trim();if(t){S.queue.push(t);pump()}};
+$('tstGo').onclick=()=>{unlock();const t=$('tst').value.trim();if(t){S.queue.push(t);pump()}};
 document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&S.running&&!S.wake)try{S.wake=await navigator.wakeLock?.request('screen')}catch(e){}});
 }
 </script>
