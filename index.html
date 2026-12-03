@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="is">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<title>Textalesari</title>
+<style>
+:root{--bg:#0b1220;--panel:#141d30;--ink:#eef2fb;--dim:#93a0bb;--acc:#ffcf3f;--ok:#4fd18b;--bad:#ff6b6b;--line:#26324c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top,0) max(16px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0) max(16px,env(safe-area-inset-left,0px))}
+.app{max-width:720px;margin:0 auto;padding-block:14px 28px;display:flex;flex-direction:column;gap:14px}
+h1{font-size:24px;margin:0;letter-spacing:-.01em}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.tabs{display:flex;background:var(--panel);border-radius:12px;padding:4px;gap:4px}
+.tabs button{flex:1;border:0;background:none;color:var(--dim);font:inherit;padding:10px 6px;border-radius:9px;min-height:44px}
+.tabs button.on{background:var(--acc);color:#1a1300;font-weight:700}
+.cam{position:relative;background:#000;border-radius:14px;overflow:hidden}
+.cam video{display:block;width:100%;height:auto}
+.band{position:absolute;left:3%;right:3%;border:3px solid var(--acc);border-radius:8px;box-shadow:0 0 0 2000px rgba(0,0,0,.45);pointer-events:none}
+.band span{position:absolute;top:-26px;left:0;background:var(--acc);color:#1a1300;font-size:13px;font-weight:700;padding:2px 8px;border-radius:6px}
+.camoff{padding:40px 16px;text-align:center;color:var(--dim)}
+.say{background:var(--panel);border-radius:14px;padding:18px;min-height:130px}
+.is{font-size:clamp(24px,6.5vw,34px);font-weight:700;line-height:1.2;margin:0 0 8px}
+.en{color:var(--dim);margin:0;font-size:15px}
+.big{width:100%;border:0;border-radius:14px;font-family:inherit;font-size:21px;font-weight:700;padding:20px;min-height:64px;background:var(--ok);color:#06210f}
+.big.stop{background:var(--bad);color:#2a0505}
+.status{font-size:14px;color:var(--dim);display:flex;gap:8px;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--dim);flex:none}
+.dot.live{background:var(--ok);animation:p 1.2s infinite}
+@keyframes p{50%{opacity:.3}}
+@media(prefers-reduced-motion:reduce){.dot.live{animation:none}}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}
+label{font-size:14px;color:var(--dim)}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+input[type=text],input[type=password],select{width:100%;font:inherit;font-size:16px;background:#0e1626;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px}
+details{background:var(--panel);border-radius:14px;padding:14px 16px}
+summary{font-weight:600;cursor:pointer;min-height:28px}
+.set{display:grid;gap:14px;margin-top:14px}
+.hint{font-size:13px;color:var(--dim);margin:4px 0 0}
+.test{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.btn2{border:1px solid var(--line);background:#0e1626;color:var(--ink);font:inherit;border-radius:10px;padding:0 16px;min-height:44px}
+.log{font-size:13px;color:var(--dim);max-height:160px;overflow:auto;margin:0;padding-left:18px}
+.warn{background:#3a2a07;color:#ffe3a1;border-radius:10px;padding:10px 12px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><h1>Textalesari</h1><div class="status"><span class="dot" id="dot"></span><span id="st">Tilbúið</span></div></div>
+
+  <div class="tabs" role="tablist">
+    <button id="tCam" class="on">📷 Lesa texta</button>
+    <button id="tMic">🎤 Hlusta á tal</button>
+  </div>
+
+  <div id="camBox" class="cam">
+    <video id="vid" playsinline muted></video>
+    <div class="band" id="band" hidden><span>Textinn hér</span></div>
+    <div class="camoff" id="camOff">Beindu símanum að sjónvarpinu og ýttu á <b>Byrja</b>.<br>Gula ramman á að ná yfir textann neðst á skjánum.</div>
+  </div>
+  <div id="micBox" class="say" hidden>
+    <p class="en" style="margin:0">Síminn hlustar á enska talið og les þýðinguna á íslensku. Leggðu hann nálægt hátalaranum. Virkar best ef sjónvarpið er ekki of hátt stillt og lítil tónlist er undir.</p>
+  </div>
+
+  <div id="bandCtl" style="display:grid;gap:4px">
+    <div class="row" style="grid-template-columns:4.5em minmax(0,1fr)"><label for="bPos">Staða</label><input type="range" id="bPos" min="40" max="92" value="78"></div>
+    <div class="row" style="grid-template-columns:4.5em minmax(0,1fr)"><label for="bH">Hæð</label><input type="range" id="bH" min="8" max="35" value="18"></div>
+  </div>
+
+  <div class="say" aria-live="polite">
+    <p class="is" id="isTxt">…</p>
+    <p class="en" id="enTxt">Hér birtist enski textinn og þýðingin.</p>
+  </div>
+
+  <div id="warn" class="warn" hidden></div>
+  <button class="big" id="go">Byrja</button>
+
+  <details>
+    <summary>Stillingar</summary>
+    <div class="set">
+      <div><label for="rate">Talhraði</label><input type="range" id="rate" min="0.7" max="1.6" step="0.05" value="1.1"></div>
+      <div><label for="voice">Rödd</label><select id="voice"></select><p class="hint" id="vHint"></p></div>
+      <div><label><input type="checkbox" id="skipFx" checked> Sleppa hljóðlýsingum í hornklofum, t.d. [Nikolas grunting]</label></div>
+      <div><label for="key">Claude API-lykill (valfrjálst)</label><input type="password" id="key" placeholder="sk-ant-…" autocomplete="off">
+        <p class="hint">Án lykils er notuð Google-þýðing. Með lykli þýðir Claude á einfalt og barnvænt mál. Lykillinn er aðeins geymdur í þessum síma.</p></div>
+      <div><label for="tst">Prófa þýðingu og rödd</label>
+        <div class="test"><input type="text" id="tst" value="Nikolas, the King's quest, I'm going to do it."><button class="btn2" id="tstGo">Prófa</button></div></div>
+      <div><label>Síðustu setningar</label><ol class="log" id="log"></ol></div>
+    </div>
+  </details>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const S={mode:'cam',running:false,stream:null,worker:null,timer:null,lastSeen:'',lastSaid:'',queue:[],busy:false,speaking:false,rec:null,wake:null};
+const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+['rate','key','bPos','bH'].forEach(k=>{const v=store.get('tl_'+k);if(v!==null)$(k).value=v;$(k).addEventListener('change',()=>store.set('tl_'+k,$(k).value))});
+
+function status(t,live){$('st').textContent=t;$('dot').className='dot'+(live?' live':'')}
+function warn(t){$('warn').hidden=!t;$('warn').textContent=t||''}
+function band(){const b=$('band'),h=+$('bH').value,p=+$('bPos').value;b.style.height=h+'%';b.style.top=Math.min(p-h/2,100-h)+'%'}
+['bPos','bH'].forEach(k=>$(k).addEventListener('input',band));band();
+
+// ---------- Tabs ----------
+function setMode(m){if(S.running)stop();S.mode=m;$('tCam').classList.toggle('on',m==='cam');$('tMic').classList.toggle('on',m==='mic');
+  $('camBox').hidden=m!=='cam';$('bandCtl').hidden=m!=='cam';$('micBox').hidden=m!=='mic'}
+$('tCam').onclick=()=>setMode('cam');$('tMic').onclick=()=>setMode('mic');
+
+// ---------- Voices ----------
+let voices=[];
+function loadVoices(){voices=(speechSynthesis.getVoices()||[]);const is=voices.filter(v=>/^is/i.test(v.lang));
+  const sel=$('voice');sel.innerHTML='';
+  is.forEach((v,i)=>{const o=document.createElement('option');o.value='v'+voices.indexOf(v);o.textContent=v.name+' ('+v.lang+')';sel.appendChild(o)});
+  const g=document.createElement('option');g.value='google';g.textContent='Google-rödd á netinu';sel.appendChild(g);
+  const saved=store.get('tl_voice');if(saved&&[...sel.options].some(o=>o.value===saved))sel.value=saved;
+  $('vHint').textContent=is.length?'':'Engin íslensk rödd fannst í símanum. Notuð er Google-rödd á netinu. Í Android má bæta við íslensku í Stillingar → Talgervill (Text-to-speech) → Google.';}
+if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
+$('voice').onchange=()=>store.set('tl_voice',$('voice').value);
+
+function speak(text){return new Promise(res=>{
+  const v=$('voice').value,rate=+$('rate').value;
+  if(v.startsWith('v')&&voices[+v.slice(1)]){
+    const u=new SpeechSynthesisUtterance(text);u.voice=voices[+v.slice(1)];u.lang=u.voice.lang;u.rate=rate;
+    u.onend=u.onerror=()=>res();speechSynthesis.cancel();speechSynthesis.speak(u);
+  }else{
+    const parts=text.match(/.{1,180}(\s|$)/g)||[text];let i=0;
+    const a=new Audio();a.playbackRate=rate;
+    const next=()=>{if(i>=parts.length)return res();
+      a.src='https://translate.google.com/translate_tts?ie=UTF-8&tl=is&client=tw-ob&q='+encodeURIComponent(parts[i++].trim());
+      a.playbackRate=rate;a.play().catch(()=>res())};
+    a.onended=next;a.onerror=()=>res();next();
+  }})}
+
+// ---------- Translation ----------
+async function translate(en){
+  const key=$('key').value.trim();
+  if(key){
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:300,system:'Þú þýðir texta úr bíómynd yfir á einfalda, eðlilega íslensku sem ung börn skilja. Svaraðu aðeins með þýðingunni, stuttri og talmálslegri. Ef textinn er brenglaður af ljóslestri, giskaðu á réttu setninguna.',
+        messages:[{role:'user',content:en}]})});
+    if(!r.ok)throw new Error('Claude '+r.status);
+    const j=await r.json();return j.content.map(c=>c.text||'').join('').trim();
+  }
+  const r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=is&dt=t&q='+encodeURIComponent(en));
+  if(!r.ok)throw new Error('Þýðing '+r.status);
+  const j=await r.json();return j[0].map(x=>x[0]).join('').trim();
+}
+
+function addLog(en,is){const li=document.createElement('li');li.textContent=is+'  ('+en+')';const l=$('log');l.prepend(li);while(l.children.length>12)l.lastChild.remove()}
+
+async function pump(){
+  if(S.busy||!S.queue.length)return;S.busy=true;
+  while(S.queue.length){
+    if(S.queue.length>2)S.queue.splice(0,S.queue.length-1); // dettum ekki á eftir
+    const en=S.queue.shift();
+    try{
+      const is=await translate(en);
+      $('enTxt').textContent=en;$('isTxt').textContent=is;addLog(en,is);warn('');
+      S.speaking=true;if(S.rec)try{S.rec.abort()}catch(e){}
+      await speak(is);
+    }catch(e){warn('Gat ekki þýtt: '+e.message+'. Er síminn nettengdur?')}
+    S.speaking=false;
+    if(S.mode==='mic'&&S.running)startRec();
+  }
+  S.busy=false;
+}
+
+// ---------- Text cleanup ----------
+function clean(t){
+  if($('skipFx').checked)t=t.replace(/[\[{(][^\]})]*[\]})]?/g,' ');
+  t=t.replace(/[|_~=<>{}\[\]\\@#*^`"°]/g,' ').replace(/\s+/g,' ').trim();
+  t=t.replace(/^[-–—\s]+/,'');
+  const letters=(t.match(/[a-z]/gi)||[]).length;
+  if(letters<4||letters/t.length<0.6)return '';
+  return t;
+}
+function sim(a,b){a=a.toLowerCase().replace(/[^a-z]/g,'');b=b.toLowerCase().replace(/[^a-z]/g,'');if(!a||!b)return 0;
+  const m=a.length,n=b.length;let prev=Array.from({length:n+1},(_,j)=>j);
+  for(let i=1;i<=m;i++){const cur=[i];for(let j=1;j<=n;j++)cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));prev=cur}
+  return 1-prev[n]/Math.max(m,n)}
+
+// ---------- Camera + OCR ----------
+const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+// Skjátexti er ljós stafir með dökkri útlínu: höldum bara ljósum dílum sem hafa dökka díla rétt hjá (snjór og himinn detta út)
+function prep(w,h){
+  const d=cx.getImageData(0,0,w,h),p=d.data,n=w*h,L=new Uint8Array(n),dk=new Uint8Array(n);
+  for(let i=0,j=0;j<n;i+=4,j++){const y=0.3*p[i]+0.59*p[i+1]+0.11*p[i+2];L[j]=y>200?1:0;dk[j]=y<95?1:0}
+  const I=new Uint32Array((w+1)*(h+1));
+  for(let y=0;y<h;y++){let s=0;for(let x=0;x<w;x++){s+=dk[y*w+x];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+s}}
+  const k=Math.max(3,Math.round(h/40));
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const j=y*w+x;let on=0;
+    if(L[j]){const x0=Math.max(0,x-k),x1=Math.min(w,x+k+1),y0=Math.max(0,y-k),y1=Math.min(h,y+k+1);
+      on=(I[y1*(w+1)+x1]-I[y0*(w+1)+x1]-I[y1*(w+1)+x0]+I[y0*(w+1)+x0])>=2}
+    p[j*4]=p[j*4+1]=p[j*4+2]=on?0:255}
+  cx.putImageData(d,0,0);
+}
+async function startCam(){
+  S.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+  const v=$('vid');v.srcObject=S.stream;await v.play();$('camOff').hidden=true;$('band').hidden=false;
+  if(!S.worker){status('Sæki lesvél…',true);S.worker=await Tesseract.createWorker('eng');
+    await S.worker.setParameters({tessedit_pageseg_mode:'6'});}
+  status('Les textann',true);tick();
+}
+async function tick(){
+  if(!S.running||S.mode!=='cam')return;
+  const v=$('vid'),W=v.videoWidth,H=v.videoHeight;
+  if(W&&H){
+    const h=+$('bH').value/100,top=Math.min(+$('bPos').value/100-h/2,1-h);
+    const sx=W*.03,sw=W*.94,sy=H*top,sh=H*h,scale=Math.min(2,1400/sw);
+    cv.width=Math.round(sw*scale);cv.height=Math.round(sh*scale);
+    cx.drawImage(v,sx,sy,sw,sh,0,0,cv.width,cv.height);
+    prep(cv.width,cv.height);
+    try{const {data}=await S.worker.recognize(cv);
+      const words=(data.words||[]).filter(w=>/[a-z]/i.test(w.text)&&w.confidence>=35).map(w=>w.text);
+      handleSeen(clean(words.length?words.join(' '):data.text))}catch(e){}
+  }
+  if(S.running)S.timer=setTimeout(tick,450);
+}
+function handleSeen(t){
+  if(!t){S.lastSeen='';return}
+  const stable=sim(t,S.lastSeen)>0.85;S.lastSeen=t;
+  if(!stable)return;                       // bíðum þar til sami texti sést tvisvar
+  if(sim(t,S.lastSaid)>0.7)return;         // þegar lesið
+  S.lastSaid=t;S.queue.push(t);pump();
+}
+
+// ---------- Microphone ----------
+function startRec(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){warn('Þessi vafri styður ekki talgreiningu. Notaðu Chrome á Android.');stop();return}
+  if(S.speaking||!S.running)return;
+  const r=new SR();r.lang='en-US';r.continuous=true;r.interimResults=false;
+  r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal){const t=e.results[i][0].transcript.trim();if(t.split(' ').length>=2){S.queue.push(t);pump()}}};
+  r.onerror=e=>{if(e.error==='not-allowed'){warn('Leyfa þarf hljóðnemann.');stop()}};
+  r.onend=()=>{if(S.rec===r){S.rec=null;if(S.running&&!S.speaking)setTimeout(startRec,250)}};
+  S.rec=r;try{r.start();status('Hlusta',true)}catch(e){}
+}
+
+// ---------- Start / stop ----------
+async function start(){
+  S.running=true;$('go').textContent='Stöðva';$('go').classList.add('stop');warn('');
+  speechSynthesis&&speechSynthesis.speak(new SpeechSynthesisUtterance('')); // opnar hljóð í vafranum
+  try{S.wake=await navigator.wakeLock?.request('screen')}catch(e){}
+  try{ if(S.mode==='cam')await startCam(); else startRec(); }
+  catch(e){warn(e.name==='NotAllowedError'?'Leyfa þarf myndavélina í vafranum.':'Gat ekki ræst: '+e.message);stop()}
+}
+function stop(){
+  S.running=false;clearTimeout(S.timer);$('go').textContent='Byrja';$('go').classList.remove('stop');
+  if(S.stream){S.stream.getTracks().forEach(t=>t.stop());S.stream=null;$('camOff').hidden=false;$('band').hidden=true}
+  if(S.rec){const r=S.rec;S.rec=null;try{r.abort()}catch(e){}}
+  S.queue=[];try{speechSynthesis.cancel()}catch(e){}
+  try{S.wake&&S.wake.release()}catch(e){}S.wake=null;status('Stöðvað',false);
+}
+$('go').onclick=()=>S.running?stop():start();
+$('tstGo').onclick=()=>{const t=$('tst').value.trim();if(t){S.queue.push(t);pump()}};
+document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&S.running&&!S.wake)try{S.wake=await navigator.wakeLock?.request('screen')}catch(e){}});
+}
+</script>
+</body>
+</html>
